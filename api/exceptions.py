@@ -54,12 +54,19 @@ class APIError(MusicWidgetError):
 
 
 class NoTracksError(MusicWidgetError):
-    """Raised when no tracks are available from the service."""
+    """
+    Raised when no tracks are available from the service.
+
+    Note the 200 status code: this is not really an error from the client's
+    point of view, and image proxies (GitHub's camo in particular) need a
+    body to render.  A 204 would be stripped to zero bytes by the WSGI layer
+    per RFC 7231, leaving a broken image in the README.
+    """
 
     def __init__(self, service: str):
         super().__init__(
             f"No tracks available from {service}",
-            status_code=204
+            status_code=200
         )
 
 

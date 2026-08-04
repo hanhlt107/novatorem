@@ -32,6 +32,7 @@ from .config import (
 from .exceptions import (
     ImageProcessingError,
     MusicWidgetError,
+    NoTracksError,
     ServiceNotConfiguredError,
 )
 
@@ -590,17 +591,67 @@ def get_active_service() -> Tuple[str, Any]:
 # ============================================================================
 
 
+def make_idle_svg(
+    background_color: str,
+    border_color: str,
+    background_type: str = "color",
+    show_status: bool = False,
+    is_compact: bool = False,
+) -> str:
+    """
+    Render the normal widget in an "idle" state, for when nothing is playing.
+
+    Reuses the regular template with placeholder track data so the README
+    shows a well-formed card instead of an error message.  ``make_svg``
+    already falls back to the placeholder image when ``album_art_url`` is
+    empty, so no album art is required here.
+
+    Args:
+        background_color: Hex color for background (without #)
+        border_color: Hex color for border (without #)
+        background_type: Type of background ("color", "blur_dark", "blur_light")
+        show_status: Whether to show the status line
+        is_compact: Whether to use compact mode layout
+
+    Returns:
+        Rendered SVG string
+    """
+    idle_track = {
+        "is_playing": False,
+        "track_name": "Not playing",
+        "artist_name": "Spotify",
+        "album_name": "",
+        "album_art_url": "",
+        "track_url": "",
+        "artist_url": "",
+        "audio_features": None,
+    }
+    return make_svg(
+        idle_track,
+        background_color,
+        border_color,
+        background_type,
+        show_status,
+        is_compact,
+    )
+
+
 def make_error_svg(message: str, status_code: int = 500) -> Response:
     """
     Generate an error SVG response.
-    
+
     Args:
         message: Error message to display
         status_code: HTTP status code
-        
+
     Returns:
         Flask Response with error SVG
     """
+    # A body served with 204/304 is stripped by the WSGI layer (RFC 7231),
+    # which renders as a broken image on GitHub.  Serve 200 with the SVG.
+    if status_code in (204, 304):
+        status_code = 200
+
     # Simple error SVG
     error_svg = f"""<svg width="{svg_config.width}" height="{svg_config.height}" xmlns="http://www.w3.org/2000/svg">
         <rect width="100%" height="100%" fill="#1a1a1a" rx="5"/>
@@ -644,6 +695,17 @@ def catch_all(path: str) -> Response:
 
     try:
         track_data = service.get_now_playing()
+    except NoTracksError:
+        # Nothing playing and nothing recent — show the idle card, not an error
+        try:
+            svg = make_idle_svg(
+                background_color, border_color, background_type, show_status, is_compact
+            )
+        except Exception as e:
+            return make_error_svg(f"Render error: {str(e)}", 500)
+        resp = Response(svg, mimetype="image/svg+xml")
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+        return resp
     except MusicWidgetError as e:
         return make_error_svg(e.message, e.status_code)
     except Exception as e:
