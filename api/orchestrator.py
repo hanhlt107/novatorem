@@ -513,8 +513,8 @@ def make_svg(
         # Track info
         "artist_name": artist_name,
         "song_name": song_name,
-        "song_uri": track_data.get("track_url", ""),
-        "artist_uri": track_data.get("artist_url", ""),
+        "song_uri": escape_xml(track_data.get("track_url", "")),
+        "artist_uri": escape_xml(track_data.get("artist_url", "")),
         # Image and colors
         "image": image,
         "bar_palette": bar_palette,
