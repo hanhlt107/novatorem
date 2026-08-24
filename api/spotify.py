@@ -10,7 +10,6 @@ Requires environment variables:
 
 from __future__ import annotations
 
-import random
 import threading
 from base64 import b64encode
 from dataclasses import dataclass
@@ -320,9 +319,9 @@ def get_now_playing() -> dict[str, Any]:
         if not items:
             raise NoTracksError("Spotify")
 
-        # Pick a random recent track for variety
-        random_index = random.randint(0, len(items) - 1)
-        item = items[random_index]["track"]
+        # Use the most recently played track (index 0), not a random one,
+        # so the widget reflects what was actually just playing.
+        item = items[0]["track"]
         is_playing = False
 
     track_info = _extract_track_info(item, is_playing)
