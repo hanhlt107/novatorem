@@ -761,6 +761,93 @@ def redirect_to_song() -> Response:
     return redirect(fallback_url)
 
 
+@app.route("/debug")
+def debug_info() -> Response:
+    """
+    Diagnostic endpoint - shows what Spotify actually returns.
+
+    Reports whether the "currently playing" call succeeds or returns 204,
+    and lists the most recent tracks, so we can see why the widget is
+    stuck on a particular song. Does not expose any secrets.
+    """
+    info: dict[str, Any] = {}
+
+    try:
+        service_name, service = get_active_service()
+    except MusicWidgetError as e:
+        return Response(
+            json.dumps({"error": e.message}, ensure_ascii=False),
+            mimetype="application/json",
+            status=200,
+        )
+
+    info["active_service"] = service_name
+
+    if service_name == "spotify":
+        from . import spotify
+
+        # Raw currently-playing call
+        try:
+            token = spotify._token_manager.get_token()
+            headers = {"Authorization": f"Bearer {token}"}
+            r = requests.get(
+                spotify.spotify_config.now_playing_url,
+                headers=headers,
+                timeout=10,
+                verify=False,
+            )
+            info["now_playing_status"] = r.status_code
+            if r.status_code == 200:
+                data = r.json()
+                item = data.get("item") or {}
+                artists = item.get("artists") or [{}]
+                info["now_playing"] = {
+                    "is_playing": data.get("is_playing"),
+                    "track": item.get("name"),
+                    "artist": artists[0].get("name") if artists else None,
+                }
+            else:
+                info["now_playing"] = None  # 204 = nothing actively playing
+        except Exception as e:
+            info["now_playing_error"] = str(e)
+
+        # Raw recently-played list
+        try:
+            data = spotify._api_get(
+                f"{spotify.spotify_config.recently_played_url}?limit=5"
+            )
+            items = data.get("items", [])
+            info["recent_tracks"] = [
+                {
+                    "track": it.get("track", {}).get("name"),
+                    "artist": (
+                        it.get("track", {}).get("artists", [{}])[0].get("name")
+                    ),
+                    "played_at": it.get("played_at"),
+                }
+                for it in items
+            ]
+        except Exception as e:
+            info["recent_error"] = str(e)
+
+    # What the widget would actually show right now
+    try:
+        info["widget_shows"] = {
+            k: v
+            for k, v in service.get_now_playing().items()
+            if k in ("is_playing", "track_name", "artist_name")
+        }
+    except Exception as e:
+        info["widget_error"] = str(e)
+
+    return Response(
+        json.dumps(info, ensure_ascii=False, indent=2),
+        mimetype="application/json; charset=utf-8",
+        status=200,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.route("/health")
 def health_check() -> Response:
     """Health check endpoint for monitoring."""
