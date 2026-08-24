@@ -675,6 +675,15 @@ def make_error_svg(message: str, status_code: int = 500) -> Response:
 @app.route("/with_parameters")
 def catch_all(path: str) -> Response:
     """Main route handler - serves the SVG widget."""
+    # On Vercel, file-based routing sends the full path (e.g.
+    # "api/orchestrator/debug") into this WSGI app, so dedicated Flask
+    # routes like /debug never match. Dispatch sub-paths manually here.
+    tail = path.rsplit("/", 1)[-1].lower()
+    if tail == "debug":
+        return debug_info()
+    if tail == "health":
+        return health_check()
+
     # Validate and sanitize color parameters
     raw_background = request.args.get("background_color", "")
     raw_border = request.args.get("border_color", "")
