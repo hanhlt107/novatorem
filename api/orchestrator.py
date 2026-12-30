@@ -1,7 +1,7 @@
 """
 Orchestrator module - handles the main Flask app, routing, and SVG generation.
 
-Abstracts away the core functionality from the music service providers (Spotify, Last.fm).
+Abstracts away the core functionality from the music service providers (Spotify, ListenBrainz, Last.fm).
 """
 
 from __future__ import annotations
@@ -566,8 +566,8 @@ def get_active_service() -> Tuple[str, Any]:
     """
     Determine which music service to use based on environment variables.
     
-    Returns 'spotify' if Spotify is configured, 'lastfm' if Last.fm is configured.
-    Defaults to Spotify if both are configured.
+    Priority: Spotify, then ListenBrainz, then Last.fm. Last.fm comes last
+    because its API only answers keys owned by Pro subscribers.
     
     Returns:
         Tuple of (service_name, service_module)
@@ -576,10 +576,12 @@ def get_active_service() -> Tuple[str, Any]:
         ServiceNotConfiguredError: If no service is configured
     """
     # Import here to avoid circular imports
-    from . import lastfm, spotify
+    from . import lastfm, listenbrainz, spotify
 
     if spotify.is_configured():
         return ("spotify", spotify)
+    elif listenbrainz.is_configured():
+        return ("listenbrainz", listenbrainz)
     elif lastfm.is_configured():
         return ("lastfm", lastfm)
     else:
@@ -636,21 +638,22 @@ def make_idle_svg(
     )
 
 
-def make_error_svg(message: str, status_code: int = 500) -> Response:
+def make_error_svg(message: str) -> Response:
     """
     Generate an error SVG response.
 
+    Always served with HTTP 200: GitHub's image proxy shows a broken image
+    for any error status. The full message is available at /debug.
+
     Args:
         message: Error message to display
-        status_code: HTTP status code
 
     Returns:
         Flask Response with error SVG
     """
-    # A body served with 204/304 is stripped by the WSGI layer (RFC 7231),
-    # which renders as a broken image on GitHub.  Serve 200 with the SVG.
-    if status_code in (204, 304):
-        status_code = 200
+    # Keep the text inside the card; API errors can embed whole JSON bodies
+    if len(message) > 70:
+        message = message[:69] + "…"
 
     # Simple error SVG
     error_svg = f"""<svg width="{svg_config.width}" height="{svg_config.height}" xmlns="http://www.w3.org/2000/svg">
@@ -660,7 +663,7 @@ def make_error_svg(message: str, status_code: int = 500) -> Response:
         </text>
     </svg>"""
 
-    resp = Response(error_svg, mimetype="image/svg+xml", status=status_code)
+    resp = Response(error_svg, mimetype="image/svg+xml")
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -700,7 +703,7 @@ def catch_all(path: str) -> Response:
     try:
         service_name, service = get_active_service()
     except MusicWidgetError as e:
-        return make_error_svg(e.message, e.status_code)
+        return make_error_svg(e.message)
 
     try:
         track_data = service.get_now_playing()
@@ -711,19 +714,19 @@ def catch_all(path: str) -> Response:
                 background_color, border_color, background_type, show_status, is_compact
             )
         except Exception as e:
-            return make_error_svg(f"Render error: {str(e)}", 500)
+            return make_error_svg(f"Render error: {str(e)}")
         resp = Response(svg, mimetype="image/svg+xml")
         resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
         return resp
     except MusicWidgetError as e:
-        return make_error_svg(e.message, e.status_code)
+        return make_error_svg(e.message)
     except Exception as e:
-        return make_error_svg(f"Error: {str(e)}", 500)
+        return make_error_svg(f"Error: {str(e)}")
 
     try:
         svg = make_svg(track_data, background_color, border_color, background_type, show_status, is_compact)
     except Exception as e:
-        return make_error_svg(f"Render error: {str(e)}", 500)
+        return make_error_svg(f"Render error: {str(e)}")
 
     resp = Response(svg, mimetype="image/svg+xml")
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"

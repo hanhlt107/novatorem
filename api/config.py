@@ -59,6 +59,21 @@ class LastFmConfig:
         return bool(self.api_key and self.username)
 
 
+@dataclass(frozen=True)
+class ListenBrainzConfig:
+    """ListenBrainz API configuration."""
+
+    username: str = field(
+        default_factory=lambda: os.getenv("LISTENBRAINZ_USERNAME", "").strip()
+    )
+
+    api_url: str = "https://api.listenbrainz.org/1"
+
+    def is_configured(self) -> bool:
+        """Check if the ListenBrainz username is set."""
+        return bool(self.username)
+
+
 # Valid background types
 BACKGROUND_TYPES = frozenset({"color", "blur_dark", "blur_light"})
 
@@ -294,6 +309,7 @@ def validate_background_type(bg_type: str, default: str) -> str:
 # Global config instances (immutable)
 spotify_config = SpotifyConfig()
 lastfm_config = LastFmConfig()
+listenbrainz_config = ListenBrainzConfig()
 svg_config = SVGConfig()
 compact_svg_config = CompactSVGConfig()
 template_config = TemplateConfig()

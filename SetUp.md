@@ -1,9 +1,10 @@
 # Set Up
 
-This project supports two music services: **Spotify** and **Last.fm**. You only need to configure one of them.
+This project supports three music services: **Spotify**, **ListenBrainz** and **Last.fm**. You only need to configure one of them.
 
-- If **both** are configured, Spotify takes priority.
+- If several are configured, the priority is Spotify, ListenBrainz, then Last.fm.
 - If only **Spotify** is configured, Spotify will be used.
+- If only **ListenBrainz** is configured, ListenBrainz will be used.
 - If only **Last.fm** is configured, Last.fm will be used.
 
 ## Quick Start (Local Development)
@@ -83,6 +84,8 @@ curl -X POST -H "Content-Type: application/x-www-form-urlencoded" -H "Authorizat
 
 ## Option 2: Last.fm API
 
+> Since 1 December 2026, the Last.fm API needs the key's owner to have a Last.fm Pro subscription. For a free option, use ListenBrainz below.
+
 Last.fm is a simpler alternative that doesn't require OAuth setup. It only requires an API key and username.
 
 ### Get Last.fm API Key
@@ -111,6 +114,17 @@ You'll need these two environment variables:
 
 ---
 
+## Option 3: ListenBrainz (free)
+
+1. Create an account at [listenbrainz.org](https://listenbrainz.org/)
+2. Connect Spotify on the [music services page](https://listenbrainz.org/settings/music-services/details/), choosing an option that records listens
+3. Play a few songs and check that they appear on your ListenBrainz profile
+4. Set one environment variable: `LISTENBRAINZ_USERNAME` - Your ListenBrainz username
+
+No API key is needed.
+
+---
+
 ## Deployment
 
 ### Deploy to Vercel
@@ -131,6 +145,9 @@ You'll need these two environment variables:
   **For Last.fm:**
     - `LAST_FM_API_KEY`
     - `LAST_FM_USERNAME`
+
+  **For ListenBrainz:**
+    - `LISTENBRAINZ_USERNAME`
 
 - Deploy!
 
